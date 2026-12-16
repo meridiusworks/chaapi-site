@@ -78,7 +78,13 @@ const FRAME_COUNT = 492;
 // Phones held upright only ever show the middle of each frame, so they get a lighter set
 // cropped to that middle (half the bytes). Everything else gets the full-width frames.
 const PORTRAIT_PHONE = matchMedia('(max-width: 767px) and (max-aspect-ratio: 3/4)').matches;
-const framePath = (i) => `${PORTRAIT_PHONE ? 'frames-m' : 'frames'}/frame_${String(i).padStart(4, '0')}.webp`;
+// Big screens on a decent connection get the sharp 2560x1440 frames; slow or data-saving
+// connections and mid-size screens get the standard 1280x720 set.
+const conn = navigator.connection;
+const SLOW_NET = !!conn && (conn.saveData || /(^|-)(2g|3g)$/.test(conn.effectiveType || ''));
+const HD_FRAMES = !PORTRAIT_PHONE && innerWidth >= 1000 && !SLOW_NET;
+const FRAME_DIR = PORTRAIT_PHONE ? 'frames-m' : HD_FRAMES ? 'frames-hd' : 'frames';
+const framePath = (i) => `${FRAME_DIR}/frame_${String(i).padStart(4, '0')}.webp`;
 const IMG = (n) => `images/s${String(n).padStart(3, '0')}.webp`; // stills used for menu previews
 
 const loaderBar = $('#loaderBar');
@@ -97,7 +103,7 @@ function setLoadProgress(p) {
 
 // The page opens once the first frames are in; the other ~470 stream in behind it,
 // always nearest to wherever the playhead is, so first load stays fast.
-const FIRST_FRAMES = 24;
+const FIRST_FRAMES = 16;
 const frameReady = new Uint8Array(FRAME_COUNT);
 let playheadHint = 0;
 
@@ -161,24 +167,20 @@ function createStage(imgs) {
   const bgScene = new THREE.Scene();
   const bgCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-  // two textures (the frame before and the frame after the playhead) that the
-  // shader cross-fades, so motion glides instead of stepping frame to frame
-  const makeTex = (img) => {
-    const t = new THREE.Texture(img);
-    t.minFilter = t.magFilter = THREE.LinearFilter;
-    t.generateMipmaps = false;
-    t.needsUpdate = true;
-    return t;
-  };
-  let texA = makeTex(imgs[0]);
-  let texB = makeTex(imgs[1]);
+  // One texture. Frames are decoded ahead of the playhead into ImageBitmaps (off the main
+  // thread) so large HD frames never stall scrolling. A bitmap can't be flipped on upload,
+  // so the shader flips it instead.
+  const USE_BITMAP = typeof createImageBitmap === 'function';
+  const tex = new THREE.Texture();
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.flipY = !USE_BITMAP;
 
   const first = imgs[0];
   const bgMat = new THREE.ShaderMaterial({
     uniforms: {
-      uTexA: { value: texA },
-      uTexB: { value: texB },
-      uMix: { value: 0 },
+      uTex: { value: tex },
+      uFlip: { value: USE_BITMAP ? 1 : 0 },
       uRes: { value: new THREE.Vector2(1, 1) },
       uAspect: { value: (first.naturalWidth || 1280) / (first.naturalHeight || 720) },
       uPar: { value: new THREE.Vector2(0, 0) },
@@ -191,10 +193,10 @@ function createStage(imgs) {
     `,
     fragmentShader: /* glsl */`
       precision highp float;
-      uniform sampler2D uTexA, uTexB;
+      uniform sampler2D uTex;
       uniform vec3 uCam;
       uniform vec2 uRes, uPar;
-      uniform float uAspect, uMix, uFade;
+      uniform float uAspect, uFlip, uFade;
       varying vec2 vUv;
 
       vec2 cover(vec2 uv){
@@ -208,9 +210,9 @@ function createStage(imgs) {
         // scroll-driven camera (push-in and drift) + very slight mouse parallax
         vec2 uv = (vUv - .5) / uCam.x + .5 + uCam.yz + uPar;
         vec2 cuv = cover(uv);
+        if (uFlip > .5) cuv.y = 1. - cuv.y;
 
-        // cross-fade the two neighbouring frames: true in-between motion
-        vec3 col = mix(texture2D(uTexA, cuv).rgb, texture2D(uTexB, cuv).rgb, uMix);
+        vec3 col = texture2D(uTex, cuv).rgb;
 
         // soft vignette only: no tint, no glow, no colour fringing
         float v = smoothstep(1.25, .3, length((vUv - .5) * vec2(ra * .8, 1.)));
@@ -290,36 +292,42 @@ function createStage(imgs) {
   const state = { target: 0, cur: 0, idx: 0, visible: true, fade: 0 };
   const hudFrame = $('#hudFrame');
 
-  const setImg = (t, img) => { t.image = img; t.needsUpdate = true; };
-  let a0 = 0; // frame currently loaded in texA (texB holds a0 + 1)
+  const bitmaps = new Map();   // frame index -> decoded ImageBitmap (a small window around the playhead)
+  const pending = new Set();
+  let centre = 0;
+  let a0 = -1;                 // frame currently on screen
+  const wantBitmap = (i) => {
+    if (i < 0 || i >= FRAME_COUNT || !frameReady[i] || bitmaps.has(i) || pending.has(i)) return;
+    pending.add(i);
+    createImageBitmap(imgs[i]).then((bmp) => {
+      pending.delete(i);
+      if (i < centre - 8 || i > centre + 14) bmp.close(); else bitmaps.set(i, bmp);
+    }).catch(() => pending.delete(i));
+  };
+  function pumpBitmaps(a) {
+    centre = a;
+    for (let d = 0; d <= 10; d++) { wantBitmap(a + d); if (d <= 4) wantBitmap(a - d); }
+    for (const [k, bmp] of bitmaps) if (k < a - 6 || k > a + 12) { bmp.close(); bitmaps.delete(k); }
+  }
 
-  // f is a fractional playhead; the shader blends frame floor(f) and floor(f)+1
-  function setPlayhead(f) {
-    const a = clamp(Math.floor(f), 0, FRAME_COUNT - 1);
-    const b = Math.min(a + 1, FRAME_COUNT - 1);
-    const bImg = frameReady[b] ? imgs[b] : imgs[a]; // never upload a frame that hasn't arrived yet
+  // show exactly frame a (whole frames only, no blending between them)
+  function setPlayhead(a) {
+    a = clamp(Math.round(a), 0, FRAME_COUNT - 1);
     if (a !== a0) {
-      if (a === a0 + 1) {            // moved forward one frame: B becomes A
-        [texA, texB] = [texB, texA];
-        setImg(texB, bImg);
-      } else if (a === a0 - 1) {     // moved back one frame: A becomes B
-        [texA, texB] = [texB, texA];
-        setImg(texA, imgs[a]);
-      } else {                       // big jump: reload both
-        setImg(texA, imgs[a]);
-        setImg(texB, bImg);
+      if (USE_BITMAP) {
+        pumpBitmaps(a);
+        const bmp = bitmaps.get(a);
+        if (!bmp) return;                 // still decoding: keep the previous frame for a moment
+        tex.image = bmp;
+      } else {
+        tex.image = imgs[a];
       }
+      tex.needsUpdate = true;
       a0 = a;
-      bgMat.uniforms.uTexA.value = texA;
-      bgMat.uniforms.uTexB.value = texB;
-    }
-    // flipbook: whole frames only, no blending between them
-    bgMat.uniforms.uMix.value = 0;
-
-    const shown = Math.round(f);
-    if (shown !== state.idx) {
-      state.idx = shown;
-      hudFrame.textContent = String(shown + 1).padStart(4, '0');
+      state.idx = a;
+      hudFrame.textContent = String(a + 1).padStart(4, '0');
+    } else if (USE_BITMAP) {
+      pumpBitmaps(a);
     }
   }
 
