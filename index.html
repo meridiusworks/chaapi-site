@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chaapi — Filter kaapi &amp; espresso bar</title>
+  <meta name="claude:search" content="Chaapi is a South Indian filter kaapi and espresso bar website. Scrolling plays a full-screen sequence of frames showing coffee being made, from beans to a latte, with chapter text, a rotating badge, a menu with hover photos, a table reservation form and a kolam-pattern design. Dark espresso colours with amber accents, serif headlines and smooth scroll animation. Similar to a cafe landing page or scrollytelling site.">
+  <meta name="description" content="Filter kaapi to flat white, in five movements. Hill-estate beans, ground to order, poured with patience at Chaapi.">
+  <meta name="theme-color" content="#120d09">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23120d09'/%3E%3Ctext x='16' y='23' font-size='20' text-anchor='middle' fill='%23e0933f' font-family='serif' font-style='italic'%3Ec%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Fraunces:ital,opsz,wght@0,9..144,300..800;1,9..144,300..800&display=swap" rel="stylesheet">
+  <!-- Tamil, Telugu, Kannada & Malayalam serif faces, subset to just the word "kaapi" in each script -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Tamil:wght@500&family=Noto+Serif+Telugu:wght@500&family=Noto+Serif+Kannada:wght@500&family=Noto+Serif+Malayalam:wght@500&text=%E0%AE%95%E0%AE%BE%E0%AE%AA%E0%AE%BF%E0%B0%95%E0%B0%BE%E0%B0%AB%E0%B1%80%E0%B2%95%E0%B2%BE%E0%B2%AB%E0%B2%BF%E0%B4%95%E0%B4%BE%E0%B4%AA%E0%B5%8D%E0%B4%AA%E0%B4%BF&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+  </script>
+</head>
+<body id="top">
+
+  <!-- Loader -->
+  <div class="loader" id="loader" role="status" aria-live="polite">
+    <div class="loader__inner">
+      <div class="loader__mark">Chaa<i>pi</i></div>
+      <div class="loader__bar"><span id="loaderBar"></span></div>
+      <div class="loader__meta"><span>Brewing the decoction</span><span id="loaderPct">00</span></div>
+    </div>
+  </div>
+
+  <!-- Custom cursor (fine pointers only) -->
+  <div class="cursor" id="cursor" aria-hidden="true"><span class="cursor__label" id="cursorLabel"></span></div>
+  <div class="cursor-dot" id="cursorDot" aria-hidden="true"></div>
+
+  <!-- Floating frame preview for the menu -->
+  <div class="peek" id="peek" aria-hidden="true"><img alt="" id="peekImg" src="images/s030.webp"></div>
+
+  <!-- Navigation -->
+  <header class="nav" id="nav">
+    <a class="nav__logo" href="#top" data-cursor="Top">Chaa<i>pi</i></a>
+    <nav class="nav__links" aria-label="Primary">
+      <a href="#film">Ritual</a>
+      <a href="#story">Story</a>
+      <a href="#menu">Menu</a>
+      <a href="#visit">Visit</a>
+    </nav>
+    <a class="btn btn--primary btn--sm magnetic nav__cta" href="#visit">Reserve a table</a>
+    <button class="nav__toggle" id="navToggle" aria-label="Open menu" aria-expanded="false" aria-controls="overlay">
+      <span></span><span></span>
+    </button>
+  </header>
+
+  <div class="overlay" id="overlay" aria-hidden="true">
+    <nav aria-label="Mobile">
+      <a href="#film">Ritual</a>
+      <a href="#story">Story</a>
+      <a href="#menu">Menu</a>
+      <a href="#visit">Visit</a>
+    </nav>
+    <p class="overlay__foot">Open daily from 6:30 · 24 Temple Street</p>
+  </div>
+
+  <main>
+    <!-- ===== SCROLL FILM ===== -->
+    <section class="film" id="film" aria-label="The making of an espresso">
+      <div class="film__sticky" id="stage">
+        <canvas id="gl" aria-hidden="true"></canvas>
+        <div class="film__shade" aria-hidden="true"></div>
+
+        <!-- Hero (progress 0) -->
+        <div class="hero" id="hero">
+          <p class="eyebrow hero__langs" aria-label="Kaapi, in four South Indian languages">
+            <span>Kaapi in</span>
+            <span class="langs" id="langs" aria-hidden="true">
+              <span class="langs__w" lang="ta">காபி</span>
+              <span class="langs__w" lang="te">కాఫీ</span>
+              <span class="langs__w" lang="kn">ಕಾಫಿ</span>
+              <span class="langs__w" lang="ml">കാപ്പി</span>
+              <span class="langs__w" lang="ta">காபி</span>
+            </span>
+          </p>
+          <h1 class="hero__title" aria-label="Chaapi">
+            <span class="hero__line" data-split>Chaapi</span>
+          </h1>
+          <p class="hero__sub">Filter kaapi to flat white, in five movements.</p>
+        </div>
+
+        <div class="scrollhint" id="scrollhint" aria-hidden="true">
+          <span>Scroll to begin</span><i></i>
+        </div>
+
+        <!-- Chapters -->
+        <article class="chapter chapter--bl" data-chapter="0">
+          <p class="eyebrow"><b>01</b> The bean</p>
+          <h2>Start with the sack.</h2>
+          <p>Peaberry and Arabica from the hills of Coorg and Chikmagalur, roasted in small batches and rested until they’re ready.</p>
+        </article>
+
+        <article class="chapter chapter--tr" data-chapter="1">
+          <p class="eyebrow"><b>02</b> The grind</p>
+          <h2>Fresh, always&nbsp;fresh.</h2>
+          <p>Ground to order, coarse for the filter and fine for the espresso. The aroma always reaches you first.</p>
+        </article>
+
+        <article class="chapter chapter--tl" data-chapter="2">
+          <p class="eyebrow"><b>03</b> The level</p>
+          <h2>Level with care.</h2>
+          <p>One finger, one sweep. Even grounds make an even extraction. No shortcuts at this bar.</p>
+        </article>
+
+        <article class="chapter chapter--bl" data-chapter="3">
+          <p class="eyebrow"><b>04</b> The press</p>
+          <h2>Press. Don’t&nbsp;push.</h2>
+          <p>About thirty pounds of steady pressure. A tamp is a quiet conversation between hand and bean.</p>
+        </article>
+
+        <article class="chapter chapter--bl chapter--final" data-chapter="4">
+          <p class="eyebrow"><b>05</b> The cup</p>
+          <h2>Now, sit. <em>Sip.</em></h2>
+          <p>Your kaapi is waiting by the window, with something sweet on the side.</p>
+          <div class="chapter__cta">
+            <a class="btn btn--primary magnetic" href="#menu">See the menu</a>
+            <a class="btn btn--ghost magnetic" href="#visit">Reserve a table</a>
+          </div>
+        </article>
+
+        <!-- HUD -->
+        <ol class="rail" id="rail" aria-label="Chapters">
+          <li><button type="button" data-goto="0" aria-label="Chapter 1, the bean"><span>Bean</span></button></li>
+          <li><button type="button" data-goto="1" aria-label="Chapter 2, the grind"><span>Grind</span></button></li>
+          <li><button type="button" data-goto="2" aria-label="Chapter 3, the level"><span>Level</span></button></li>
+          <li><button type="button" data-goto="3" aria-label="Chapter 4, the press"><span>Press</span></button></li>
+          <li><button type="button" data-goto="4" aria-label="Chapter 5, the cup"><span>Cup</span></button></li>
+        </ol>
+
+        <div class="hud" aria-hidden="true">
+          <span class="hud__frame">Frame <b id="hudFrame">0001</b> / 0492</span>
+          <span class="hud__bar"><i id="hudBar"></i></span>
+        </div>
+
+        <svg class="badge" id="badge" viewBox="0 0 120 120" aria-hidden="true">
+          <defs><path id="circle" d="M60,60 m-44,0 a44,44 0 1,1 88,0 a44,44 0 1,1 -88,0"/></defs>
+          <text><textPath href="#circle" startOffset="0">Small batch • Slow roast • Hill estate •&#160;</textPath></text>
+          <circle cx="60" cy="60" r="3"/>
+        </svg>
+      </div>
+    </section>
+
+    <!-- ===== MARQUEE ===== -->
+    <section class="marquee" aria-hidden="true">
+      <div class="marquee__track" id="marquee">
+        <span>Filter kaapi</span><i>✺</i><span class="ind" lang="ta">காபி</span><i>✺</i><span>Hill estate</span><i>✺</i><span class="ind" lang="te">కాఫీ</span><i>✺</i><span>Slow roast</span><i>✺</i><span class="ind" lang="kn">ಕಾಫಿ</span><i>✺</i><span>Served hot</span><i>✺</i><span class="ind" lang="ml">കാപ്പി</span><i>✺</i>
+        <span>Filter kaapi</span><i>✺</i><span class="ind" lang="ta">காபி</span><i>✺</i><span>Hill estate</span><i>✺</i><span class="ind" lang="te">కాఫీ</span><i>✺</i><span>Slow roast</span><i>✺</i><span class="ind" lang="kn">ಕಾಫಿ</span><i>✺</i><span>Served hot</span><i>✺</i><span class="ind" lang="ml">കാപ്പി</span><i>✺</i>
+      </div>
+    </section>
+
+    <!-- ===== STORY (cream) ===== -->
+    <section class="section theme-light story" id="story">
+      <div class="kolam kolam--story" data-kolam aria-hidden="true"></div>
+      <div class="container story__grid">
+        <div class="story__lead">
+          <p class="eyebrow" data-reveal>Our story</p>
+          <p class="story__text" id="storyText">Every morning here begins the way it did in our grandmothers’ kitchens: with a slow drip of decoction and a pour from a great height. We kept that ritual, added a grinder and an espresso machine, and still roast every batch by hand, because the best part of a cup is everything that happens before it.</p>
+        </div>
+        <aside class="story__stats">
+          <div class="stat" data-reveal>
+            <span class="stat__num"><b data-count="18">0</b><small>g</small></span>
+            <span class="stat__label">Dose in every double espresso, weighed</span>
+          </div>
+          <div class="stat" data-reveal>
+            <span class="stat__num"><b data-count="9">0</b><small>bar</small></span>
+            <span class="stat__label">Of pressure, steady and unhurried</span>
+          </div>
+          <div class="stat" data-reveal>
+            <span class="stat__num"><b data-count="27">0</b><small>sec</small></span>
+            <span class="stat__label">From first drip to the last, give or take</span>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ===== MENU (dark) ===== -->
+    <section class="section menu" id="menu">
+      <div class="container">
+        <header class="section__head">
+          <div>
+            <p class="eyebrow" data-reveal>The menu</p>
+            <h2 class="display" data-reveal>Pick your <em>ritual.</em></h2>
+          </div>
+          <div class="tabs" role="tablist" aria-label="Menu categories" id="tabs">
+            <button role="tab" aria-selected="true" data-filter="all">All</button>
+            <button role="tab" aria-selected="false" data-filter="filter">Filter kaapi</button>
+            <button role="tab" aria-selected="false" data-filter="espresso">Espresso</button>
+            <button role="tab" aria-selected="false" data-filter="milk">Milk</button>
+            <button role="tab" aria-selected="false" data-filter="bites">Tiffin &amp; sweets</button>
+          </div>
+        </header>
+        <ul class="menu__list" id="menuList"></ul>
+        <p class="menu__hint" data-reveal>Hover a line to see the dish. Prices in ₹.</p>
+      </div>
+    </section>
+
+    <!-- ===== VISIT (amber) ===== -->
+    <section class="section theme-amber visit" id="visit">
+      <div class="kolam kolam--visit" data-kolam aria-hidden="true"></div>
+      <div class="container visit__grid">
+        <div class="visit__info">
+          <p class="eyebrow" data-reveal>Visit us</p>
+          <h2 class="display" data-reveal>Save a seat <em>by the window.</em></h2>
+          <dl class="hours" data-reveal>
+            <div><dt>Mon – Sat</dt><dd>6:30 – 21:30</dd></div>
+            <div><dt>Sunday</dt><dd>7:00 – 22:00</dd></div>
+            <div><dt>Find us</dt><dd>24 Temple Street</dd></div>
+          </dl>
+        </div>
+
+        <form class="form" id="reserve" novalidate data-reveal>
+          <div class="form__success" id="success" hidden>
+            <p class="eyebrow">Table held</p>
+            <h3 id="successTitle"></h3>
+            <p id="successText"></p>
+            <button type="button" class="btn btn--dark" id="again">Book another</button>
+          </div>
+
+          <div class="form__fields" id="fields">
+            <div class="field">
+              <label for="name">Your name</label>
+              <input id="name" name="name" type="text" autocomplete="name" placeholder="e.g. Maya Rao">
+              <p class="field__error" id="nameErr" role="alert"></p>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="date">Date</label>
+                <input id="date" name="date" type="date">
+                <p class="field__error" id="dateErr" role="alert"></p>
+              </div>
+              <div class="field">
+                <label for="time">Time</label>
+                <select id="time" name="time"></select>
+              </div>
+            </div>
+            <div class="field">
+              <span class="label" id="guestsLabel">Guests</span>
+              <div class="stepper" role="group" aria-labelledby="guestsLabel">
+                <button type="button" id="minus" aria-label="Fewer guests">−</button>
+                <output id="guests" aria-live="polite">2</output>
+                <button type="button" id="plus" aria-label="More guests">+</button>
+              </div>
+            </div>
+            <button class="btn btn--dark btn--block magnetic" type="submit">Hold my table</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===== FOOTER ===== -->
+  <footer class="footer">
+    <div class="container footer__top">
+      <p>Kaapi, the slow way. Vanakkam · Namaskaram · Namaskara.</p>
+      <nav aria-label="Footer">
+        <a href="#film">Ritual</a><a href="#story">Story</a><a href="#menu">Menu</a><a href="#visit">Visit</a>
+      </nav>
+      <button class="btn btn--ghost btn--sm magnetic" id="toTop" type="button">Back to top ↑</button>
+    </div>
+    <div class="footer__word" id="footerWord" aria-hidden="true"></div>
+    <details class="credits">
+      <summary>Photo credits</summary>
+      <p>Menu photographs are from Wikimedia Commons, used under their Creative Commons licences.</p>
+      <ul id="creditsList"></ul>
+    </details>
+    <p class="footer__legal">© 2026 Chaapi. Made with patience.</p>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.18/dist/lenis.min.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
