@@ -92,25 +92,54 @@ function setLoadProgress(p) {
   });
 }
 
+// The page opens once the first frames are in; the other ~470 stream in behind it,
+// always nearest to wherever the playhead is, so first load stays fast.
+const FIRST_FRAMES = 24;
+const frameReady = new Uint8Array(FRAME_COUNT);
+let playheadHint = 0;
+
+// closest frame that has actually arrived (looks backwards first, so you never see the future early)
+function nearestReady(i) {
+  if (frameReady[i]) return i;
+  for (let d = 1; d < FRAME_COUNT; d++) {
+    if (i - d >= 0 && frameReady[i - d]) return i - d;
+    if (i + d < FRAME_COUNT && frameReady[i + d]) return i + d;
+  }
+  return 0;
+}
+
 async function preloadFrames() {
-  const imgs = new Array(FRAME_COUNT);
-  let loaded = 0;
-  let next = 0;
+  const imgs = Array.from({ length: FRAME_COUNT }, () => new Image());
+  const started = new Uint8Array(FRAME_COUNT);
+  let firstDone = 0;
+  let resolveFirst;
+  const firstReady = new Promise((r) => { resolveFirst = r; });
+
+  const pickNext = () => {
+    for (let k = 0; k < FIRST_FRAMES; k++) if (!started[k]) return k; // opening frames first
+    for (let i = playheadHint; i < FRAME_COUNT; i++) if (!started[i]) return i; // then ahead of the playhead
+    for (let i = playheadHint - 1; i >= 0; i--) if (!started[i]) return i;      // then behind it
+    return -1;
+  };
+
   const worker = async () => {
-    while (next < FRAME_COUNT) {
-      const i = next++;
+    for (;;) {
+      const i = pickNext();
+      if (i < 0) return;
+      started[i] = 1;
       await new Promise((res) => {
-        const im = new Image();
+        const im = imgs[i];
         im.decoding = 'async';
-        im.onload = im.onerror = () => res();
+        im.onload = () => { frameReady[i] = 1; res(); };
+        im.onerror = () => res();
         im.src = framePath(i + 1);
-        imgs[i] = im;
       });
-      loaded++;
-      setLoadProgress(loaded / FRAME_COUNT);
+      if (i < FIRST_FRAMES && ++firstDone >= FIRST_FRAMES) resolveFirst();
+      if (i < FIRST_FRAMES) setLoadProgress(firstDone / FIRST_FRAMES);
     }
   };
-  await Promise.all(Array.from({ length: 16 }, worker));
+  for (let w = 0; w < 8; w++) worker(); // keeps running after the page opens
+  await firstReady;
   return imgs;
 }
 
@@ -265,16 +294,17 @@ function createStage(imgs) {
   function setPlayhead(f) {
     const a = clamp(Math.floor(f), 0, FRAME_COUNT - 1);
     const b = Math.min(a + 1, FRAME_COUNT - 1);
+    const bImg = frameReady[b] ? imgs[b] : imgs[a]; // never upload a frame that hasn't arrived yet
     if (a !== a0) {
       if (a === a0 + 1) {            // moved forward one frame: B becomes A
         [texA, texB] = [texB, texA];
-        setImg(texB, imgs[b]);
+        setImg(texB, bImg);
       } else if (a === a0 - 1) {     // moved back one frame: A becomes B
         [texA, texB] = [texB, texA];
         setImg(texA, imgs[a]);
       } else {                       // big jump: reload both
         setImg(texA, imgs[a]);
-        setImg(texB, imgs[b]);
+        setImg(texB, bImg);
       }
       a0 = a;
       bgMat.uniforms.uTexA.value = texA;
@@ -299,7 +329,9 @@ function createStage(imgs) {
     const k = 1 - Math.exp(-dt * (reduceMotion ? 60 : 45));
     const diff = state.target - state.cur;
     state.cur += Math.abs(diff) < 0.5 ? diff : diff * k;
-    setPlayhead(Math.round(clamp(state.cur, 0, FRAME_COUNT - 1)));
+    const want = Math.round(clamp(state.cur, 0, FRAME_COUNT - 1));
+    playheadHint = want;           // tells the loader which frames to fetch next
+    setPlayhead(nearestReady(want)); // show the closest frame that has arrived
 
     // camera also steps frame by frame, so nothing ever glides between frames
     const pr = Math.round(state.cur) / (FRAME_COUNT - 1);
