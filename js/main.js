@@ -75,7 +75,10 @@ function splitWords(el) {
 /* frames: the footage, played by scroll                                */
 /* ------------------------------------------------------------------ */
 const FRAME_COUNT = 492;
-const framePath = (i) => `frames/frame_${String(i).padStart(4, '0')}.webp`;
+// Phones held upright only ever show the middle of each frame, so they get a lighter set
+// cropped to that middle (half the bytes). Everything else gets the full-width frames.
+const PORTRAIT_PHONE = matchMedia('(max-width: 767px) and (max-aspect-ratio: 3/4)').matches;
+const framePath = (i) => `${PORTRAIT_PHONE ? 'frames-m' : 'frames'}/frame_${String(i).padStart(4, '0')}.webp`;
 const IMG = (n) => `images/s${String(n).padStart(3, '0')}.webp`; // stills used for menu previews
 
 const loaderBar = $('#loaderBar');

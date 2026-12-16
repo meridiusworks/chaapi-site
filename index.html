@@ -11,7 +11,8 @@
   <!-- start the heaviest downloads as early as possible -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js">
-  <link rel="preload" as="image" href="frames/frame_0001.webp" fetchpriority="high">
+  <link rel="preload" as="image" href="frames/frame_0001.webp" fetchpriority="high" media="not all and (max-width: 767px) and (max-aspect-ratio: 3/4)">
+  <link rel="preload" as="image" href="frames-m/frame_0001.webp" fetchpriority="high" media="(max-width: 767px) and (max-aspect-ratio: 3/4)">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Fraunces:ital,opsz,wght@0,9..144,300..800;1,9..144,300..800&display=swap" rel="stylesheet">
