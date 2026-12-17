@@ -142,8 +142,13 @@ async function preloadFrames() {
       await new Promise((res) => {
         const im = imgs[i];
         im.decoding = 'async';
+        let tries = 0;
         im.onload = () => { frameReady[i] = 1; res(); };
-        im.onerror = () => res();
+        // a flaky mobile connection (or a brief server hiccup) shouldn't leave a hole: retry twice
+        im.onerror = () => {
+          if (tries++ < 2) setTimeout(() => { im.src = `${framePath(i + 1)}?retry=${tries}`; }, 600 * tries);
+          else res();
+        };
         im.src = framePath(i + 1);
       });
       if (i < FIRST_FRAMES && ++firstDone >= FIRST_FRAMES) resolveFirst();
