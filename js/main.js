@@ -79,8 +79,23 @@ const FRAME_COUNT = 492;
 // cropped to that middle (half the bytes). Everything else gets the full-width frames.
 const PHONE_PORTRAIT_MQ = matchMedia('(max-width: 767px) and (max-aspect-ratio: 3/4)');
 const PORTRAIT_PHONE = PHONE_PORTRAIT_MQ.matches;
-// turning the phone sideways (or back) needs the other frame set: reload once so it gets the right one
-PHONE_PORTRAIT_MQ.addEventListener('change', () => { setTimeout(() => location.reload(), 250); });
+// Turning the phone sideways (or back) needs the other frame set, so reload once to get it.
+// This must NOT react to the on-screen keyboard or the browser toolbar, which also change the
+// viewport's shape: only a real rotation (or a phone page suddenly becoming desktop-wide) counts.
+let swapTimer = 0;
+const wantsOtherSet = () => PHONE_PORTRAIT_MQ.matches !== PORTRAIT_PHONE;
+const typing = () => /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement && document.activeElement.tagName);
+const checkSwap = (needWide) => {
+  clearTimeout(swapTimer);
+  swapTimer = setTimeout(() => {
+    if (typing() || !wantsOtherSet()) return;
+    if (needWide && !(PORTRAIT_PHONE && innerWidth >= 900)) return;
+    location.reload();
+  }, 500);
+};
+if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', () => checkSwap(false));
+else addEventListener('orientationchange', () => checkSwap(false));
+addEventListener('resize', () => checkSwap(true)); // width never changes with a keyboard; only a real window resize passes
 // Big screens on a decent connection get the sharp 2560x1440 frames; slow or data-saving
 // connections and mid-size screens get the standard 1280x720 set.
 const conn = navigator.connection;
@@ -178,7 +193,7 @@ function createStage(imgs) {
   // One texture. Frames are decoded ahead of the playhead into ImageBitmaps (off the main
   // thread) so large HD frames never stall scrolling. A bitmap can't be flipped on upload,
   // so the shader flips it instead.
-  const USE_BITMAP = typeof createImageBitmap === 'function';
+  let USE_BITMAP = typeof createImageBitmap === 'function';
   const tex = new THREE.Texture();
   tex.minFilter = tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;
@@ -279,7 +294,9 @@ function createStage(imgs) {
   // --- sizing ---
   let W = 1, H = 1;
   function resize() {
-    W = stage.clientWidth; H = stage.clientHeight;
+    const w = stage.clientWidth, h = stage.clientHeight;
+    if (w === W && h === H) return; // toolbars sliding in and out fire resize constantly on phones
+    W = w; H = h;
     renderer.setSize(W, H, false);
     bgMat.uniforms.uRes.value.set(W * renderer.getPixelRatio(), H * renderer.getPixelRatio());
     size2D();
@@ -299,9 +316,13 @@ function createStage(imgs) {
   // --- state ---
   const state = { target: 0, cur: 0, idx: 0, visible: true, fade: 0 };
   const hudFrame = $('#hudFrame');
+  const hudEl = hudFrame.closest('.hud');
+  let isBuffering = false;
 
   const bitmaps = new Map();   // frame index -> decoded ImageBitmap (a small window around the playhead)
   const pending = new Set();
+  let bitmapFails = 0;         // if the browser can't make bitmaps, frames go straight from the <img>
+  let waitFrom = 0;            // when we started waiting for the current frame's bitmap
   let centre = 0;
   let a0 = -1;                 // frame currently on screen
   const wantBitmap = (i) => {
@@ -310,7 +331,7 @@ function createStage(imgs) {
     createImageBitmap(imgs[i]).then((bmp) => {
       pending.delete(i);
       if (i < centre - 8 || i > centre + 14) bmp.close(); else bitmaps.set(i, bmp);
-    }).catch(() => pending.delete(i));
+    }).catch(() => { pending.delete(i); bitmapFails++; });
   };
   function pumpBitmaps(a) {
     centre = a;
@@ -322,14 +343,26 @@ function createStage(imgs) {
   function setPlayhead(a) {
     a = clamp(Math.round(a), 0, FRAME_COUNT - 1);
     if (a !== a0) {
+      let src = null, isBmp = false;
       if (USE_BITMAP) {
         pumpBitmaps(a);
         const bmp = bitmaps.get(a);
-        if (!bmp) return;                 // still decoding: keep the previous frame for a moment
-        tex.image = bmp;
+        if (bmp) { src = bmp; isBmp = true; waitFrom = 0; }
+        else {
+          // still decoding: keep the previous frame for a moment. If it is taking too long (or the
+          // browser can't make bitmaps at all), upload the <img> itself instead of freezing.
+          const now = performance.now();
+          if (!waitFrom) waitFrom = now;
+          const im = imgs[a];
+          if ((bitmapFails >= 3 || now - waitFrom > 120) && im.complete && im.naturalWidth) { src = im; waitFrom = 0; }
+          else return;
+        }
       } else {
-        tex.image = imgs[a];
+        src = imgs[a];
       }
+      tex.flipY = !isBmp;                 // a bitmap can't be flipped on upload, an <img> can
+      bgMat.uniforms.uFlip.value = isBmp ? 1 : 0;
+      tex.image = src;
       tex.needsUpdate = true;
       a0 = a;
       state.idx = a;
@@ -350,7 +383,10 @@ function createStage(imgs) {
     state.cur += Math.abs(diff) < 0.5 ? diff : diff * k;
     const want = Math.round(clamp(state.cur, 0, FRAME_COUNT - 1));
     playheadHint = want;           // tells the loader which frames to fetch next
-    setPlayhead(nearestReady(want)); // show the closest frame that has arrived
+    const shown = nearestReady(want);
+    setPlayhead(shown); // show the closest frame that has arrived
+    const buffering = Math.abs(shown - want) > 8;
+    if (buffering !== isBuffering) { isBuffering = buffering; hudEl.classList.toggle('is-buffering', buffering); }
 
     // camera also steps frame by frame, so nothing ever glides between frames
     const pr = Math.round(state.cur) / (FRAME_COUNT - 1);

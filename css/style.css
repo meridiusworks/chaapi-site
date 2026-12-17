@@ -289,6 +289,8 @@ em, i { font-style: italic; }
 
 .hud { position: absolute; z-index: 4; right: var(--s6); bottom: var(--s6); display: grid; gap: var(--s2); justify-items: end; font-size: var(--fs-xs); letter-spacing: .18em; text-transform: uppercase; color: var(--foreground); font-variant-numeric: tabular-nums; }
 .hud b { color: var(--primary); font-weight: 600; }
+.hud__buf { opacity: 0; transition: opacity .3s; color: var(--primary); }
+.hud.is-buffering .hud__buf { opacity: 1; }
 .hud__bar { width: 120px; height: 2px; background: color-mix(in srgb, var(--foreground) 25%, transparent); position: relative; overflow: hidden; }
 .hud__bar i { position: absolute; inset: 0; background: var(--primary); transform: scaleX(0); transform-origin: left; }
 
