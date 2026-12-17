@@ -77,7 +77,10 @@ function splitWords(el) {
 const FRAME_COUNT = 492;
 // Phones held upright only ever show the middle of each frame, so they get a lighter set
 // cropped to that middle (half the bytes). Everything else gets the full-width frames.
-const PORTRAIT_PHONE = matchMedia('(max-width: 767px) and (max-aspect-ratio: 3/4)').matches;
+const PHONE_PORTRAIT_MQ = matchMedia('(max-width: 767px) and (max-aspect-ratio: 3/4)');
+const PORTRAIT_PHONE = PHONE_PORTRAIT_MQ.matches;
+// turning the phone sideways (or back) needs the other frame set: reload once so it gets the right one
+PHONE_PORTRAIT_MQ.addEventListener('change', () => { setTimeout(() => location.reload(), 250); });
 // Big screens on a decent connection get the sharp 2560x1440 frames; slow or data-saving
 // connections and mid-size screens get the standard 1280x720 set.
 const conn = navigator.connection;
